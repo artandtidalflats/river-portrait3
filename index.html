@@ -1,1 +1,241 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>River Portrait</title>
+
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #f7f7f3;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+
+<body>
+<canvas id="river"></canvas>
+
+<script>
+const canvas = document.getElementById("river");
+const ctx = canvas.getContext("2d");
+
+let W, H, dpr;
+let particles = [];
+let poemIndex = 0;
+let phase = "read";
+let phaseStart = 0;
+let lastTime = 0;
+
+const READ_TIME = 5000;
+const DRIFT_TIME = 4200;
+
+const poems = [
+  [
+    "川の石",
+    "流れに乗って",
+    "海めざす",
+    "岸を離れて",
+    "遠くへ運ぶ"
+  ],
+  [
+    "水は土",
+    "雨を集めて",
+    "川となる",
+    "田畑うるおす",
+    "海へと流る"
+  ],
+  [
+    "種子ひとつ",
+    "風に乗らずに",
+    "水に乗り",
+    "岸辺を離れ",
+    "芽吹く日を待つ"
+  ],
+  [
+    "山の雨",
+    "谷をくだりて",
+    "川となり",
+    "町の記憶を",
+    "海へと運ぶ"
+  ],
+  [
+    "流域に",
+    "暮らし重なる",
+    "古い声",
+    "川辺に残り",
+    "今へ流れる"
+  ],
+  [
+    "川の音",
+    "夜にも絶えず",
+    "石を打つ",
+    "流れ休まず",
+    "明日へ続く"
+  ],
+  [
+    "石ひとつ",
+    "どこから来たか",
+    "手のひらに",
+    "山の時間を",
+    "そっとたずねる"
+  ],
+  [
+    "水はゆく",
+    "木の葉を乗せて",
+    "土を抱き",
+    "名もないものを",
+    "海へ届ける"
+  ]
+];
+
+const fontSize = () => Math.max(17, Math.min(W * 0.052, 30));
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (phase === "read") {
+    createPoem();
+  }
+}
+
+function createPoem() {
+  particles = [];
+
+  const poem = poems[poemIndex];
+  const size = fontSize();
+  const lineGap = size * 2.15;
+  const startY = H / 2 - lineGap * 2;
+
+  ctx.font = `${size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  poem.forEach((line, row) => {
+    const totalWidth = ctx.measureText(line).width;
+    let x = (W - totalWidth) / 2;
+    const y = startY + row * lineGap;
+
+    for (const char of line) {
+      const width = ctx.measureText(char).width;
+
+      particles.push({
+        char,
+        x: x + width / 2,
+        y,
+        startX: x + width / 2,
+        startY: y,
+        vx: 0,
+        vy: 0,
+        rotation: 0,
+        spin: 0,
+        alpha: 1,
+        size
+      });
+
+      x += width;
+    }
+  });
+}
+
+function beginDrift() {
+  phase = "drift";
+  phaseStart = performance.now();
+
+  particles.forEach(p => {
+    p.vx = (Math.random() - 0.5) * 1.5;
+    p.vy = 0.5 + Math.random() * 1.8;
+    p.spin = (Math.random() - 0.5) * 0.035;
+  });
+
+  // 流れの中に、意味を持たない文字を少し加える
+  const noise = "・。、0123456789あいうえおxyz";
+  for (let i = 0; i < 18; i++) {
+    particles.push({
+      char: noise[Math.floor(Math.random() * noise.length)],
+      x: Math.random() * W,
+      y: -Math.random() * H * 0.3,
+      vx: (Math.random() - 0.5) * 1.2,
+      vy: 0.6 + Math.random() * 1.5,
+      rotation: Math.random() * 1.5 - 0.75,
+      spin: (Math.random() - 0.5) * 0.02,
+      alpha: 0.45 + Math.random() * 0.4,
+      size: fontSize() * (0.7 + Math.random() * 0.5)
+    });
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  particles.forEach(p => {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation || 0);
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = "#252923";
+    ctx.font = `${p.size}px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(p.char, 0, 0);
+    ctx.restore();
+  });
+}
+
+function animate(time) {
+  if (!phaseStart) phaseStart = time;
+
+  const elapsed = time - phaseStart;
+
+  if (phase === "read" && elapsed >= READ_TIME) {
+    beginDrift();
+  }
+
+  if (phase === "drift") {
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rotation += p.spin;
+
+      if (p.y > H * 0.7) {
+        p.alpha *= 0.995;
+      }
+    });
+
+    if (elapsed >= DRIFT_TIME) {
+      poemIndex = (poemIndex + 1) % poems.length;
+      phase = "read";
+      phaseStart = time;
+      createPoem();
+    }
+  }
+
+  draw();
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener("resize", resize);
+
+resize();
+createPoem();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
+
